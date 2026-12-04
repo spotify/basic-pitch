@@ -18,6 +18,8 @@
 import faulthandler
 import os
 import pathlib
+import subprocess
+import sys
 import tempfile
 from typing import Dict, List
 
@@ -25,6 +27,7 @@ import librosa
 import pretty_midi
 import numpy as np
 import numpy.typing as npt
+import pytest
 
 from basic_pitch import ICASSP_2022_MODEL_PATH, inference, note_creation
 from basic_pitch.constants import (
@@ -192,3 +195,16 @@ def test_get_audio_input() -> None:
     np.testing.assert_equal(audio[:AUDIO_N_SAMPLES], np.squeeze(audio_windowed[0]))
 
     assert original_length == 200607
+
+
+def test_loading_onnx_model_does_not_import_tensorflow() -> None:
+    pytest.importorskip("onnxruntime")
+    # Run in a fresh interpreter: this test session may already have imported TensorFlow.
+    code = (
+        "import sys\n"
+        "from basic_pitch import FilenameSuffix, build_icassp_2022_model_path, inference\n"
+        "model = inference.Model(build_icassp_2022_model_path(FilenameSuffix.onnx))\n"
+        "assert model.model_type == inference.Model.MODEL_TYPES.ONNX, model.model_type\n"
+        "assert 'tensorflow' not in sys.modules, 'tensorflow was imported'\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)

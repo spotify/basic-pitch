@@ -16,6 +16,7 @@
 # limitations under the License.
 
 import enum
+import importlib.util
 import logging
 import pathlib
 
@@ -58,12 +59,10 @@ except ImportError:
     )
 
 
-try:
-    import tensorflow
-
-    TF_PRESENT = True
-except ImportError:
-    TF_PRESENT = False
+# Only check that TensorFlow is installed: importing it takes seconds, so it is
+# imported when a TensorFlow model is actually loaded (see inference.Model).
+TF_PRESENT = importlib.util.find_spec("tensorflow") is not None
+if not TF_PRESENT:
     logging.warning(
         "Tensorflow is not installed. "
         "If you plan to use a TF Saved Model, "

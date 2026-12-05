@@ -21,15 +21,15 @@ import json
 import logging
 import os
 import pathlib
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union, cast
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union, cast
 
 
 from basic_pitch import CT_PRESENT, ICASSP_2022_MODEL_PATH, ONNX_PRESENT, TF_PRESENT, TFLITE_PRESENT
 
-try:
+# TensorFlow is imported lazily, only when a TensorFlow or TFLite model is loaded,
+# so ONNX and CoreML users don't pay its import time.
+if TYPE_CHECKING:
     import tensorflow as tf
-except ImportError:
-    pass
 
 try:
     import coremltools as ct
@@ -39,8 +39,7 @@ except ImportError:
 try:
     import tflite_runtime.interpreter as tflite
 except ImportError:
-    if TF_PRESENT:
-        import tensorflow.lite as tflite
+    tflite = None
 
 try:
     import onnxruntime as ort
@@ -77,9 +76,17 @@ class Model:
 
     def __init__(self, model_path: Union[pathlib.Path, str]):
         present = []
+        # A loader is only tried on paths it could load, so that loading an ONNX or
+        # CoreML model doesn't import TensorFlow just to fail.
+        is_dir = os.path.isdir(model_path)
+        is_onnx = str(model_path).endswith(".onnx")
+
         if TF_PRESENT:
             present.append("TensorFlow")
+        if TF_PRESENT and is_dir:  # SavedModels are directories
             try:
+                import tensorflow as tf
+
                 self.model_type = Model.MODEL_TYPES.TENSORFLOW
                 self.model = tf.saved_model.load(str(model_path))
                 return
@@ -111,9 +118,17 @@ class Model:
 
         if TFLITE_PRESENT or TF_PRESENT:
             present.append("TensorFlowLite")
+        if (TFLITE_PRESENT or TF_PRESENT) and not is_dir and not is_onnx:
             try:
+                if tflite is not None:
+                    interpreter_cls = tflite.Interpreter
+                else:
+                    import tensorflow as tf
+
+                    interpreter_cls = tf.lite.Interpreter
+
                 self.model_type = Model.MODEL_TYPES.TFLITE
-                self.interpreter = tflite.Interpreter(str(model_path))
+                self.interpreter = interpreter_cls(str(model_path))
                 self.model = self.interpreter.get_signature_runner()
                 return
             except Exception as e:
@@ -155,7 +170,7 @@ class Model:
 
     def predict(self, x: npt.NDArray[np.float32]) -> Dict[str, npt.NDArray[np.float32]]:
         if self.model_type == Model.MODEL_TYPES.TENSORFLOW:
-            return {k: v.numpy() for k, v in cast(tf.keras.Model, self.model(x)).items()}
+            return {k: v.numpy() for k, v in cast("tf.keras.Model", self.model)(x).items()}
         elif self.model_type == Model.MODEL_TYPES.COREML:
             result = cast(ct.models.MLModel, self.model).predict({"input_2": x})
             return {

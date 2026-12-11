@@ -337,8 +337,11 @@ def constrain_frequency(
 
     onsets[:, :min_freq_idx] = 0
     frames[:, :min_freq_idx] = 0
-    onsets[:, max_freq_idx:] = 0
-    frames[:, max_freq_idx:] = 0
+    # min_freq_idx and max_freq_idx are inclusive bounds: keep the bin whose
+    # frequency is exactly min/max. The upper slice must therefore start one
+    # bin past max_freq_idx, matching the inclusive lower bound.
+    onsets[:, max_freq_idx + 1 :] = 0
+    frames[:, max_freq_idx + 1 :] = 0
 
     return onsets, frames
 

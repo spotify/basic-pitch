@@ -15,7 +15,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from basic_pitch.note_creation import drop_overlapping_pitch_bends
+import librosa
+import numpy as np
+
+from basic_pitch.note_creation import (
+    MIDI_OFFSET,
+    constrain_frequency,
+    drop_overlapping_pitch_bends,
+)
 
 
 def test_drop_overlapping_pitch_bends() -> None:
@@ -48,3 +55,21 @@ def test_drop_overlapping_pitch_bends() -> None:
     ]
     result = drop_overlapping_pitch_bends(note_events_with_pitch_bends)
     assert sorted(result) == sorted(expected)
+
+
+def test_constrain_frequency_max_frequency_is_inclusive() -> None:
+    # maximum_frequency is documented as the maximum *allowed* note frequency,
+    # so a note exactly at that frequency must be kept. Bin idx corresponds to
+    # MIDI pitch idx + MIDI_OFFSET; the A4 (MIDI 69, 440 Hz) bin is 69 - 21 = 48.
+    max_freq = librosa.midi_to_hz(69)
+    onsets = np.ones((1, 88))
+    frames = np.ones((1, 88))
+
+    constrained_onsets, constrained_frames = constrain_frequency(onsets, frames, max_freq=max_freq, min_freq=None)
+
+    max_idx = round(librosa.hz_to_midi(max_freq)) - MIDI_OFFSET
+    assert constrained_onsets[0, max_idx] == 1.0
+    assert constrained_frames[0, max_idx] == 1.0
+    # Bins strictly above the maximum must still be removed.
+    assert constrained_onsets[0, max_idx + 1] == 0.0
+    assert constrained_frames[0, max_idx + 1] == 0.0

@@ -304,7 +304,13 @@ def get_infered_onsets(onsets: np.array, frames: np.array, n_diff: int = 2) -> n
     frame_diff = np.min(diffs, axis=0)
     frame_diff[frame_diff < 0] = 0
     frame_diff[:n_diff, :] = 0
-    frame_diff = np.max(onsets) * frame_diff / np.max(frame_diff)  # rescale to have the same max as onsets
+    # Scale the inferred onsets to the same maximum as the predicted onsets. When the frames do not
+    # change anywhere (e.g. a silent or sustained segment) frame_diff is all zeros and dividing by its
+    # maximum produces NaNs, which discards every detected onset. Leave the differences at zero in
+    # that case so the predicted onsets are returned unchanged.
+    frame_diff_max = np.max(frame_diff)
+    if frame_diff_max > 0:
+        frame_diff = np.max(onsets) * frame_diff / frame_diff_max
 
     max_onsets_diff = np.max([onsets, frame_diff], axis=0)  # use the max of the predicted onsets and the differences
 

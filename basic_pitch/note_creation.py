@@ -331,9 +331,10 @@ def constrain_frequency(
     max_freq_idx = n_freqs
 
     if min_freq is not None:
-        min_freq_idx = int(np.round(librosa.hz_to_midi(min_freq) - MIDI_OFFSET))
+        # clamp so that frequencies outside the model's range don't become negative (wrap-around) slice indices
+        min_freq_idx = max(0, int(np.round(librosa.hz_to_midi(min_freq) - MIDI_OFFSET)))
     if max_freq is not None:
-        max_freq_idx = int(np.round(librosa.hz_to_midi(max_freq) - MIDI_OFFSET))
+        max_freq_idx = max(0, int(np.round(librosa.hz_to_midi(max_freq) - MIDI_OFFSET)))
 
     onsets[:, :min_freq_idx] = 0
     frames[:, :min_freq_idx] = 0
